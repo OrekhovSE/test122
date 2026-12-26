@@ -1,28 +1,32 @@
-docker compose exec -T postgres sh -c \
-'exec psql -X -v ON_ERROR_STOP=1 -P pager=off -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'
-WITH period AS (
-    SELECT
-        TIMESTAMPTZ '2026-12-01 00:00:00+10' AS start_at,
-        TIMESTAMPTZ '2026-12-02 00:00:00+10' AS end_at
-),
-events AS (
-    SELECT id, created_at, filename
-    FROM recognition_history
-    WHERE endpoint = 'RecognizeContainerNumber'
-      AND status = 'DONE'
+import shutil
+import uuid
+from pathlib import Path
 
-    UNION ALL
+# Папка, в которой нужно искать фотографии
+source_dir = Path(r"D:\Photos")
 
-    SELECT id, created_at, filename
-    FROM recognition_failures
-    WHERE endpoint = 'RecognizeContainerNumber'
-)
-SELECT
-    e.created_at AT TIME ZONE 'Asia/Vladivostok' AS "Время",
-    e.filename AS "Имя фотографии"
-FROM events e
-CROSS JOIN period p
-WHERE e.created_at >= p.start_at
-  AND e.created_at < p.end_at
-ORDER BY e.created_at, e.id;
-SQL
+# Папка, в которую будут выгружаться фотографии
+output_dir = Path(r"D:\Collected_Photos")
+
+output_dir.mkdir(parents=True, exist_ok=True)
+
+count = 0
+
+for file in source_dir.rglob("original.jpeg"):
+    if not file.is_file():
+        continue
+
+    # Генерация уникального имени
+    new_name = f"{uuid.uuid4().hex}.jpeg"
+    destination = output_dir / new_name
+
+    while destination.exists():
+        new_name = f"{uuid.uuid4().hex}.jpeg"
+        destination = output_dir / new_name
+
+    shutil.copy2(file, destination)
+
+    count += 1
+    print(f"[{count}] {file} -> {new_name}")
+
+print(f"\nГотово! Скопировано фотографий: {count}")
